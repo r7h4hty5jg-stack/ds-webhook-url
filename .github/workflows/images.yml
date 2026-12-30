@@ -20,13 +20,31 @@ jobs:
         run: |
           pip install requests
           python - <<'EOF'
-          import os, json, random, pathlib, requests
+          import os, re, json, random, pathlib, datetime, requests
 
           SUBS = ["anime_irl", "goodanimemes", "wholesomeanimemes",
                   "AnimeMILFS", "Ghibli",
-                  "AnimeMilfLvrs",
-                  "hentainmanga", "Hentai__videos", "HentaiiGooning",
+                  "JerkOffToAnime",
+                  "hentainmanga", "hentai", "HentaiiGooning",
                   "MilfHentai2"]
+
+          # --- праздничный режим: включается сам 20 декабря и выключается после 14 января ---
+          XMAS_CHANCE = 0.5   # доля праздничных постов: 0 — выключить, 1 — только они
+
+          # тематические сабы: берём любой пост
+          XMAS_SUBS = ["christmas", "ChristmasTrees", "cozychristmas",
+                       "vintagechristmas", "ImaginaryWinterscapes"]
+
+          # обычные сабы: берём только посты с праздничным словом в заголовке
+          XMAS_MIXED = ["ImaginaryHolidays", "Animewallpaper", "Animemes", "arknights",
+                        "AnimeMILFS", "comics", "wholesomememes"]
+
+          XMAS_WORDS = re.compile(
+              r"christmas|x-?mas|\bsanta|new year|reindeer|mistletoe|merry"
+              r"|festive|happy holidays|\byule|gingerbread|snowman", re.I)
+
+          today = datetime.date.today()
+          is_xmas = (today.month, today.day) >= (12, 20) or (today.month, today.day) <= (1, 14)
 
           HISTORY = pathlib.Path("seen.json")
           seen = json.loads(HISTORY.read_text()) if HISTORY.exists() else []
@@ -47,15 +65,22 @@ jobs:
               for m in memes if not m.get(" ")]
 
           # идём по сабреддитам в случайном порядке, берём первый с новыми постами
+          # queue — пары (сабреддит, нужен ли праздничный заголовок)
           random.shuffle(SUBS)
+          queue = [(sub, False) for sub in SUBS]
+          if is_xmas and random.random() < XMAS_CHANCE:
+              xmas = [(sub, False) for sub in XMAS_SUBS] + [(sub, True) for sub in XMAS_MIXED]
+              random.shuffle(xmas)
+              queue = xmas + queue   # если праздничное кончилось, идём по обычным
           post = None
-          for sub in SUBS:
-              fresh = [p for p in candidates(sub) if p["id"] not in seen]
+          for sub, need_word in queue:
+              fresh = [p for p in candidates(sub) if p["id"] not in seen
+                       and (not need_word or XMAS_WORDS.search(p["title"]))]
               if fresh:
                   post = random.choice(fresh)
                   print(f"выбран r/{sub}, свежих вариантов: {len(fresh)}")
                   break
-              print(f"r/{sub}: всё уже было, пробую следующий")
+              print(f"r/{sub}: ничего нового, пробую следующий")
 
           if post is None:
               print("Новых картинок не нашлось — пропускаю запуск")
